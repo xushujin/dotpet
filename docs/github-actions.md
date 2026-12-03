@@ -6,7 +6,7 @@
 
 1. 将项目代码、`package-lock.json`、`src-tauri/Cargo.lock` 和 `.github/workflows/` 提交到本地 Git。`node_modules/`、`dist/`、`src-tauri/target/` 与本地安装包不需要提交。
 2. 进入仓库的 **Actions** 页。如果 GitHub 提示开启 Actions，启用仓库工作流。
-3. 在要构建的提交上创建与应用版本一致的标签并推送（当前为 `v1.0.1`）。标签指向的提交必须包含本工作流；已创建的本地标签无需重复创建。
+3. 在要构建的提交上创建与应用版本一致的标签并推送（当前为 `v1.0.2`）。标签指向的提交必须包含本工作流；已创建的本地标签无需重复创建。
 4. 在 **Actions → Build installers** 查看该标签的运行。检查、三个平台构建和发布作业都成功后，进入该标签的 **Releases → Assets** 下载安装包。
 5. Release 同时提供 `SHA256SUMS.txt` 和各平台的 `build-info-*.json`。运行页面的 **Artifacts** 还保留各平台 ZIP，解压后也能取得安装包。
 
@@ -15,21 +15,21 @@
 创建并推送当前版本标签（若本地标签已存在，只执行 push）：
 
 ```bash
-git tag -a v1.0.1 -m "Dotpet 1.0.1"
-git push --atomic origin master refs/tags/v1.0.1
+git tag -a v1.0.2 -m "Dotpet 1.0.2"
+git push --atomic origin master refs/tags/v1.0.2
 ```
 
 标签推送会同时上传它引用的提交。上述原子推送同时更新 `master`；分支推送本身不运行工作流。已发布的标签应保持不变，后续版本使用新版本号和新标签。
 
 ## 会产出什么
 
-以当前版本 `1.0.1` 为例：
+以当前版本 `1.0.2` 为例：
 
 | Artifact 名称                  | 安装包                     | 支持的架构                      | 构建机器       |
 | ------------------------------ | -------------------------- | ------------------------------- | -------------- |
-| `Dotpet-1.0.1-windows-x64`     | NSIS 安装 `.exe` 和 `.msi` | Windows x64                     | `windows-2022` |
-| `Dotpet-1.0.1-linux-x64`       | `.deb` 和 `.AppImage`      | Ubuntu 22.04 及更新版本的 x64   | `ubuntu-22.04` |
-| `Dotpet-1.0.1-macos-universal` | 通用 `.dmg`                | Intel x64 + Apple Silicon arm64 | `macos-15`     |
+| `Dotpet-1.0.2-windows-x64`     | NSIS 安装 `.exe` 和 `.msi` | Windows x64                     | `windows-2022` |
+| `Dotpet-1.0.2-linux-x64`       | `.deb` 和 `.AppImage`      | Ubuntu 22.04 及更新版本的 x64   | `ubuntu-22.04` |
+| `Dotpet-1.0.2-macos-universal` | 通用 `.dmg`                | Intel x64 + Apple Silicon arm64 | `macos-15`     |
 
 macOS 作业安装两个 Rust target，构建 `universal-apple-darwin`，使用不需要证书的 ad-hoc 本地签名，再用 `lipo` 和 `codesign` 检查两种架构与签名完整性。Windows ARM 和 Linux ARM 当前不在构建矩阵中。
 
@@ -58,7 +58,7 @@ Actions artifact 保留 **30 天**；Release 里的安装包不会随 artifact �
 
 修改源配置后，运行 `npm install --package-lock-only` 和 `cargo check --manifest-path src-tauri/Cargo.toml` 更新锁文件，再运行 `npm run check:version`。版本采用 `major.minor.patch` 数字格式；MSI 要求 major、minor 不超过 255，patch 不超过 65535。
 
-例如版本为 `1.0.1` 时，标签应为 `v1.0.1`。`v1.0.2` 标签指向 `1.0.1` 代码会直接失败，避免发布名称与实际安装版本不同。
+例如版本为 `1.0.2` 时，标签应为 `v1.0.2`。`v1.0.3` 标签指向 `1.0.2` 代码会直接失败，避免发布名称与实际安装版本不同。
 
 ## Release 发布行为
 

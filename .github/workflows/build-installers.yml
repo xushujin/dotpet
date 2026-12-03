@@ -97,8 +97,8 @@ jobs:
       - name: Verify macOS architectures and local signature
         if: runner.os == 'macOS'
         run: |
-          lipo -verify_arch x86_64 arm64 \
-            src-tauri/target/universal-apple-darwin/release/bundle/macos/Dotpet.app/Contents/MacOS/dotpet
+          lipo "src-tauri/target/universal-apple-darwin/release/bundle/macos/Dotpet.app/Contents/MacOS/dotpet" \
+            -verify_arch x86_64 arm64
           codesign --verify --deep --strict \
             src-tauri/target/universal-apple-darwin/release/bundle/macos/Dotpet.app
       - name: Collect every required installer and calculate checksums
