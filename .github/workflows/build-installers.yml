@@ -1,0 +1,147 @@
+name: Build installers
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+jobs:
+  checks:
+    name: Validate before packaging
+    uses: ./.github/workflows/check.yml
+
+  build:
+    name: ${{ matrix.label }}
+    needs: checks
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Windows x64 · EXE + MSI
+            os: windows-2022
+            platform: windows-x64
+            target: x86_64-pc-windows-msvc
+            rust-targets: x86_64-pc-windows-msvc
+            bundles: nsis,msi
+          - label: Ubuntu x64 · DEB + AppImage
+            os: ubuntu-22.04
+            platform: linux-x64
+            target: x86_64-unknown-linux-gnu
+            rust-targets: x86_64-unknown-linux-gnu
+            bundles: deb,appimage
+          - label: macOS universal · Intel + Apple Silicon
+            os: macos-15
+            platform: macos-universal
+            target: universal-apple-darwin
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            bundles: dmg
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: '0'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: ${{ matrix.platform }}
+          cache-on-failure: true
+      - name: Install Ubuntu WebView and packaging dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config curl wget file \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            libssl-dev librsvg2-dev libxdo-dev patchelf libfuse2
+      - run: npm ci
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+      - name: Build frontend for native test assets
+        run: npm run build
+      - name: Run native logic tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib
+      - name: Remove old installers restored from cache
+        run: node scripts/collect-installers.mjs --prepare
+        env:
+          BUILD_PLATFORM: ${{ matrix.platform }}
+          BUILD_TARGET: ${{ matrix.target }}
+          BUILD_VERSION: ${{ needs.checks.outputs.version }}
+      - name: Configure macOS local signing
+        if: runner.os == 'macOS'
+        run: echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
+      - name: Build platform installers
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # GitHub Linux runners do not mount FUSE for AppImage tooling.
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        with:
+          args: --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
+      - name: Verify macOS architectures and local signature
+        if: runner.os == 'macOS'
+        run: |
+          lipo -verify_arch x86_64 arm64 \
+            src-tauri/target/universal-apple-darwin/release/bundle/macos/Dotpet.app/Contents/MacOS/dotpet
+          codesign --verify --deep --strict \
+            src-tauri/target/universal-apple-darwin/release/bundle/macos/Dotpet.app
+      - name: Collect every required installer and calculate checksums
+        run: node scripts/collect-installers.mjs
+        env:
+          BUILD_PLATFORM: ${{ matrix.platform }}
+          BUILD_TARGET: ${{ matrix.target }}
+          BUILD_VERSION: ${{ needs.checks.outputs.version }}
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dotpet-${{ needs.checks.outputs.version }}-${{ matrix.platform }}
+          path: artifacts/installers/${{ matrix.platform }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  summary:
+    name: Installer download guide
+    needs: [checks, build]
+    if: always()
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Write download instructions
+        env:
+          VERSION: ${{ needs.checks.outputs.version }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ## Dotpet ${VERSION} installers
+
+          Build result: **${BUILD_RESULT}**. Download the platform ZIP files from **Artifacts** on this run's page, then extract them to access the installers.
+
+          | Artifact | Installers | Architecture |
+          | --- | --- | --- |
+          | Dotpet-${VERSION}-windows-x64 | NSIS setup EXE + MSI | Windows x64 |
+          | Dotpet-${VERSION}-linux-x64 | DEB + AppImage | Ubuntu 22.04+ x64 |
+          | Dotpet-${VERSION}-macos-universal | DMG | Intel + Apple Silicon |
+
+          Each artifact contains SHA256SUMS.txt and build-info.json. If a platform fails, its build log identifies the failed step; successful platform artifacts remain downloadable. Artifacts are retained for 30 days.
+
+          These builds do not include a developer signing certificate or macOS notarization. No GitHub Release is created by this workflow.
+          EOF

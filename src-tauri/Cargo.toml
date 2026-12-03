@@ -1,0 +1,25 @@
+[package]
+name = "dotpet"
+version = "0.1.2"
+description = "A little pixel crab to keep you company"
+authors = ["Dotpet"]
+edition = "2021"
+rust-version = "1.92"
+
+[lib]
+name = "dotpet_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
+tauri-plugin-single-instance = "2"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

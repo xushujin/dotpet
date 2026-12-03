@@ -1,0 +1,45 @@
+name: Checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    outputs:
+      version:
+        description: Validated application version
+        value: ${{ jobs.frontend.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Check code, versions, and browser behavior
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Verify matching application versions
+        id: version
+        run: npm run check:version
+      - run: npm run format:check
+      - run: npm run build
+      - run: npm test
+      - run: npm run test:ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Keep browser failure traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-failure
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
