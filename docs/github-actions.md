@@ -14,13 +14,13 @@
 
 ## 会产出什么
 
-以当前版本 `0.1.2` 为例：
+以当前版本 `1.0.0` 为例：
 
 | Artifact 名称                  | 安装包                     | 支持的架构                      | 构建机器       |
 | ------------------------------ | -------------------------- | ------------------------------- | -------------- |
-| `Dotpet-0.1.2-windows-x64`     | NSIS 安装 `.exe` 和 `.msi` | Windows x64                     | `windows-2022` |
-| `Dotpet-0.1.2-linux-x64`       | `.deb` 和 `.AppImage`      | Ubuntu 22.04 及更新版本的 x64   | `ubuntu-22.04` |
-| `Dotpet-0.1.2-macos-universal` | 通用 `.dmg`                | Intel x64 + Apple Silicon arm64 | `macos-15`     |
+| `Dotpet-1.0.0-windows-x64`     | NSIS 安装 `.exe` 和 `.msi` | Windows x64                     | `windows-2022` |
+| `Dotpet-1.0.0-linux-x64`       | `.deb` 和 `.AppImage`      | Ubuntu 22.04 及更新版本的 x64   | `ubuntu-22.04` |
+| `Dotpet-1.0.0-macos-universal` | 通用 `.dmg`                | Intel x64 + Apple Silicon arm64 | `macos-15`     |
 
 macOS 作业安装两个 Rust target，构建 `universal-apple-darwin`，使用不需要证书的 ad-hoc 本地签名，再用 `lipo` 和 `codesign` 检查两种架构与签名完整性。Windows ARM 和 Linux ARM 当前不在构建矩阵中。
 
@@ -49,7 +49,7 @@ macOS 作业安装两个 Rust target，构建 `universal-apple-darwin`，使用�
 
 修改源配置后，运行 `npm install --package-lock-only` 和 `cargo check --manifest-path src-tauri/Cargo.toml` 更新锁文件，再运行 `npm run check:version`。版本采用 `major.minor.patch` 数字格式；MSI 要求 major、minor 不超过 255，patch 不超过 65535。
 
-例如版本为 `0.1.2` 时，标签应为 `v0.1.2`。`v0.1.3` 标签指向 `0.1.2` 代码会直接失败，避免发布名称与实际安装版本不同。
+例如版本为 `1.0.0` 时，标签应为 `v1.0.0`。`v1.0.1` 标签指向 `1.0.0` 代码会直接失败，避免发布名称与实际安装版本不同。
 
 ## 下载校验与故障定位
 
