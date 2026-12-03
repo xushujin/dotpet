@@ -94,13 +94,11 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         with:
           args: --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
-      - name: Verify macOS architectures and local signature
+      - name: Verify application inside the final macOS DMG
         if: runner.os == 'macOS'
-        run: |
-          lipo "src-tauri/target/universal-apple-darwin/release/bundle/macos/Dotpet.app/Contents/MacOS/dotpet" \
-            -verify_arch x86_64 arm64
-          codesign --verify --deep --strict \
-            src-tauri/target/universal-apple-darwin/release/bundle/macos/Dotpet.app
+        run: python3 scripts/verify_macos_dmg.py
+        env:
+          BUILD_VERSION: ${{ needs.checks.outputs.version }}
       - name: Collect every required installer and calculate checksums
         run: node scripts/collect-installers.mjs
         env:

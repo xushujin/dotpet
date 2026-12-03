@@ -1,6 +1,6 @@
 [package]
 name = "dotpet"
-version = "1.0.2"
+version = "1.0.3"
 description = "A little pixel crab to keep you company"
 authors = ["Dotpet"]
 edition = "2021"

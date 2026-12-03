@@ -7,3 +7,5 @@ playwright-report/
 artifacts/
 .DS_Store
 *.local
+__pycache__/
+*.pyc

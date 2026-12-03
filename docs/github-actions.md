@@ -6,7 +6,7 @@
 
 1. 将项目代码、`package-lock.json`、`src-tauri/Cargo.lock` 和 `.github/workflows/` 提交到本地 Git。`node_modules/`、`dist/`、`src-tauri/target/` 与本地安装包不需要提交。
 2. 进入仓库的 **Actions** 页。如果 GitHub 提示开启 Actions，启用仓库工作流。
-3. 在要构建的提交上创建与应用版本一致的标签并推送（当前为 `v1.0.2`）。标签指向的提交必须包含本工作流；已创建的本地标签无需重复创建。
+3. 在要构建的提交上创建与应用版本一致的标签并推送（当前为 `v1.0.3`）。标签指向的提交必须包含本工作流；已创建的本地标签无需重复创建。
 4. 在 **Actions → Build installers** 查看该标签的运行。检查、三个平台构建和发布作业都成功后，进入该标签的 **Releases → Assets** 下载安装包。
 5. Release 同时提供 `SHA256SUMS.txt` 和各平台的 `build-info-*.json`。运行页面的 **Artifacts** 还保留各平台 ZIP，解压后也能取得安装包。
 
@@ -15,23 +15,25 @@
 创建并推送当前版本标签（若本地标签已存在，只执行 push）：
 
 ```bash
-git tag -a v1.0.2 -m "Dotpet 1.0.2"
-git push --atomic origin master refs/tags/v1.0.2
+git tag -a v1.0.3 -m "Dotpet 1.0.3"
+git push --atomic origin master refs/tags/v1.0.3
 ```
 
 标签推送会同时上传它引用的提交。上述原子推送同时更新 `master`；分支推送本身不运行工作流。已发布的标签应保持不变，后续版本使用新版本号和新标签。
 
 ## 会产出什么
 
-以当前版本 `1.0.2` 为例：
+以当前版本 `1.0.3` 为例：
 
 | Artifact 名称                  | 安装包                     | 支持的架构                      | 构建机器       |
 | ------------------------------ | -------------------------- | ------------------------------- | -------------- |
-| `Dotpet-1.0.2-windows-x64`     | NSIS 安装 `.exe` 和 `.msi` | Windows x64                     | `windows-2022` |
-| `Dotpet-1.0.2-linux-x64`       | `.deb` 和 `.AppImage`      | Ubuntu 22.04 及更新版本的 x64   | `ubuntu-22.04` |
-| `Dotpet-1.0.2-macos-universal` | 通用 `.dmg`                | Intel x64 + Apple Silicon arm64 | `macos-15`     |
+| `Dotpet-1.0.3-windows-x64`     | NSIS 安装 `.exe` 和 `.msi` | Windows x64                     | `windows-2022` |
+| `Dotpet-1.0.3-linux-x64`       | `.deb` 和 `.AppImage`      | Ubuntu 22.04 及更新版本的 x64   | `ubuntu-22.04` |
+| `Dotpet-1.0.3-macos-universal` | 通用 `.dmg`                | Intel x64 + Apple Silicon arm64 | `macos-15`     |
 
-macOS 作业安装两个 Rust target，构建 `universal-apple-darwin`，使用不需要证书的 ad-hoc 本地签名，再用 `lipo` 和 `codesign` 检查两种架构与签名完整性。Windows ARM 和 Linux ARM 当前不在构建矩阵中。
+macOS 作业安装两个 Rust target，构建 `universal-apple-darwin`，使用不需要证书的 ad-hoc 本地签名。随后只读挂载最终 DMG，从应用的 `Info.plist` 读取可执行文件，核对应用标识和版本，再运行 `lipo` 与 `codesign` 检查两种架构和签名完整性。验证成功或失败都会卸载 DMG。Windows ARM 和 Linux ARM 当前不在构建矩阵中。
+
+Tauri 在仅指定 `--bundles dmg` 时会删除临时的 `bundle/macos/*.app`。校验脚本直接检查 DMG 内部，不依赖这一临时目录，也不假定应用内部的二进制名称。
 
 Actions artifact 保留 **30 天**；Release 里的安装包不会随 artifact 到期删除。Linux AppImage 解压后可能需要 `chmod +x Dotpet_*.AppImage`；部分桌面环境还需安装 FUSE 2，或以 `--appimage-extract-and-run` 参数启动。`.deb` 可通过 `sudo apt install ./Dotpet_*.deb` 安装系统依赖。AppImage 仍受宿主系统库与图形环境影响，不能等同于覆盖所有 Linux 发行版。
 
@@ -58,7 +60,7 @@ Actions artifact 保留 **30 天**；Release 里的安装包不会随 artifact �
 
 修改源配置后，运行 `npm install --package-lock-only` 和 `cargo check --manifest-path src-tauri/Cargo.toml` 更新锁文件，再运行 `npm run check:version`。版本采用 `major.minor.patch` 数字格式；MSI 要求 major、minor 不超过 255，patch 不超过 65535。
 
-例如版本为 `1.0.2` 时，标签应为 `v1.0.2`。`v1.0.3` 标签指向 `1.0.2` 代码会直接失败，避免发布名称与实际安装版本不同。
+例如版本为 `1.0.3` 时，标签应为 `v1.0.3`。`v1.0.4` 标签指向 `1.0.3` 代码会直接失败，避免发布名称与实际安装版本不同。
 
 ## Release 发布行为
 
@@ -80,6 +82,7 @@ Actions artifact 保留 **30 天**；Release 里的安装包不会随 artifact �
 
 - **Verify matching application versions**：修正版本号或标签。
 - **Run native logic tests / Build platform installers**：查看编译或打包错误；不要删除锁文件来绕开问题。
+- **Verify application inside the final macOS DMG**：检查 DMG 是否存在、内部应用的版本与标识、双架构及签名。不要用构建完成后已清理的临时 `.app` 路径验证。
 - **Collect every required installer and calculate checksums**：检查日志指出的缺失格式、目标路径或旧版本文件。
 - **Verify release contents and combine checksums**：检查缺失平台、commit 不匹配或校验失败。
 - **Upload every asset before publishing the release**：检查仓库 Actions 权限与 GitHub API 返回；未完成上传时 Release 保持草稿。
@@ -90,6 +93,7 @@ GitHub Actions 语法已在本地通过 actionlint 检查，安装包收集与�
 ```bash
 npm run check:version
 npm run test:ci
+python3 -m unittest discover -s tests/ci -p 'test_*.py' -v
 ```
 
 ## 签名与权限
@@ -101,6 +105,7 @@ npm run test:ci
 ## 本次验证（2026-12-03）
 
 - 两个工作流通过 actionlint 语法与表达式检查。
+- 1.0.3 新增 8 项 DMG 校验流程回归测试，覆盖临时 `.app` 已清理、可执行文件改名、缺失架构、签名失败、错误元数据、挂载点清理和过期/缺失 DMG。Linux 测试模拟 Apple 工具，不能代替 macOS 上的实际挂载、架构与签名验证。
 - 1.0.1 的 15 项构建与发布脚本测试通过，新增完整三平台发布集、版本/commit 匹配、文件大小、SHA-256、缺失格式与非法文件名检查。
 - 修复弹窗时序后，CI 模式下全部 16 项浏览器测试通过；三种关闭路径额外重复验证 24 次通过，均未启用失败重试。Release 发布尚待推送 `v1.0.1` 后由 GitHub 执行。
 - 9 项版本和安装包脚本测试通过，覆盖三平台收集、缺失格式、空包、旧版本、错误标签、校验和与缓存清理。
