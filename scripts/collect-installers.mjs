@@ -13,7 +13,7 @@ import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkVersion } from './check-version.mjs';
 
-const platforms = {
+export const installerPlatforms = {
   'windows-x64': {
     target: 'x86_64-pc-windows-msvc',
     formats: [
@@ -35,7 +35,7 @@ const platforms = {
 };
 
 function bundleDirectory(root, platform, target) {
-  const config = platforms[platform];
+  const config = installerPlatforms[platform];
   if (!config || config.target !== target)
     throw new Error(`Unsupported platform/target: ${platform}/${target}`);
   return resolve(root, 'src-tauri', 'target', target, 'release', 'bundle');
@@ -55,7 +55,7 @@ export async function collectInstallers({
   runUrl,
 }) {
   const bundle = bundleDirectory(root, platform, target);
-  const config = platforms[platform];
+  const config = installerPlatforms[platform];
   if (!/^\d+\.\d+\.\d+$/.test(version ?? ''))
     throw new Error('A validated build version is required.');
   const files = [];

@@ -1,8 +1,6 @@
 name: Checks
 
 on:
-  pull_request:
-  workflow_dispatch:
   workflow_call:
     outputs:
       version:

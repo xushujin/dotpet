@@ -1,9 +1,7 @@
 name: Build installers
 
 on:
-  workflow_dispatch:
   push:
-    branches: [main, master]
     tags: ['v*']
 
 permissions:
@@ -11,7 +9,7 @@ permissions:
 
 concurrency:
   group: installers-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+  cancel-in-progress: false
 
 jobs:
   checks:
@@ -118,9 +116,57 @@ jobs:
           compression-level: 0
           retention-days: 30
 
+  release:
+    name: Publish GitHub Release
+    needs: [checks, build]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      url: ${{ steps.publish.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download all platform installers from this run
+        uses: actions/download-artifact@v4
+        with:
+          pattern: Dotpet-${{ needs.checks.outputs.version }}-*
+          path: artifacts/downloaded
+      - name: Verify release contents and combine checksums
+        run: node scripts/prepare-release.mjs
+        env:
+          BUILD_VERSION: ${{ needs.checks.outputs.version }}
+      - name: Upload every asset before publishing the release
+        id: publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.checks.outputs.version }}
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft > "$RUNNER_TEMP/dotpet-release-state"; then
+            if [ "$(cat "$RUNNER_TEMP/dotpet-release-state")" != "true" ]; then
+              echo "Release is already published; keeping its existing assets."
+              url=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)
+              echo "url=$url" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          else
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title "Dotpet $VERSION" --notes-file artifacts/release-notes.md
+          fi
+          gh release upload "$RELEASE_TAG" artifacts/release/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          url=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
   summary:
     name: Installer download guide
-    needs: [checks, build]
+    needs: [checks, build, release]
     if: always()
     runs-on: ubuntu-22.04
     timeout-minutes: 5
@@ -129,11 +175,15 @@ jobs:
         env:
           VERSION: ${{ needs.checks.outputs.version }}
           BUILD_RESULT: ${{ needs.build.result }}
+          RELEASE_RESULT: ${{ needs.release.result }}
+          RELEASE_URL: ${{ needs.release.outputs.url }}
         run: |
           cat >> "$GITHUB_STEP_SUMMARY" <<EOF
           ## Dotpet ${VERSION} installers
 
-          Build result: **${BUILD_RESULT}**. Download the platform ZIP files from **Artifacts** on this run's page, then extract them to access the installers.
+          Build result: **${BUILD_RESULT}**. Release result: **${RELEASE_RESULT}**.
+
+          GitHub Release: ${RELEASE_URL:-not published}. Successful releases provide installers directly under **Assets**. The platform ZIP files are also available under **Artifacts** on this run's page.
 
           | Artifact | Installers | Architecture |
           | --- | --- | --- |
@@ -143,5 +193,7 @@ jobs:
 
           Each artifact contains SHA256SUMS.txt and build-info.json. If a platform fails, its build log identifies the failed step; successful platform artifacts remain downloadable. Artifacts are retained for 30 days.
 
-          These builds do not include a developer signing certificate or macOS notarization. No GitHub Release is created by this workflow.
+          The Release is published only after all three platforms and checksum verification succeed. Upload interruptions leave a draft for the next run to finish. Already published releases are preserved on reruns.
+
+          These builds do not include a developer signing certificate or macOS notarization.
           EOF

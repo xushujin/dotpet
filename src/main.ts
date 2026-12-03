@@ -511,8 +511,19 @@ function openModal(body: string, className = '') {
 }
 function closeModal() {
   $<HTMLDialogElement>('#modal')?.close();
+  finishModalClose();
+}
+
+function finishModalClose() {
+  // A native close event is queued separately from timers. Resume immediately
+  // for our close paths, and ignore a delayed event if another dialog is open.
+  if ($<HTMLDialogElement>('#modal')?.open) return;
   preview?.destroy();
   preview = undefined;
+  scene?.setSuppressed(false);
+  const trigger = modalTrigger;
+  modalTrigger = null;
+  if (trigger?.isConnected) trigger.focus({ preventScroll: true });
 }
 
 function wardrobeModal() {
@@ -814,12 +825,11 @@ async function boot() {
       }
     });
   }
-  $<HTMLDialogElement>('#modal')?.addEventListener('close', () => {
-    preview?.destroy();
-    preview = undefined;
-    scene?.setSuppressed(false);
-    if (modalTrigger?.isConnected) modalTrigger.focus();
+  $<HTMLDialogElement>('#modal')?.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    closeModal();
   });
+  $<HTMLDialogElement>('#modal')?.addEventListener('close', finishModalClose);
   store.subscribe(() => {
     if (!petWindow && page === 'journal') renderPage();
     else refresh();

@@ -1,7 +1,7 @@
 {
   "name": "dotpet",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
@@ -15,7 +15,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check:version": "node scripts/check-version.mjs",
-    "test:ci": "node --test tests/ci/packaging.test.mjs"
+    "test:ci": "node --test tests/ci/packaging.test.mjs tests/ci/release.test.mjs"
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.2.8",

@@ -270,26 +270,47 @@ test('reduced motion draws on interaction but does not keep repainting the same 
   expect(Number(await draws())).toBe(Number(reacting) + 1);
 });
 
-test('a modal pauses the scene, and closing it resumes animation', async ({ page }) => {
-  await page.clock.install();
-  await page.addInitScript(() => {
-    const clear = CanvasRenderingContext2D.prototype.clearRect;
-    CanvasRenderingContext2D.prototype.clearRect = function (...args) {
-      if (this.canvas.id === 'beach-canvas')
-        this.canvas.dataset.draws = String(Number(this.canvas.dataset.draws ?? 0) + 1);
-      return clear.apply(this, args);
-    };
+for (const closeMethod of ['Escape', 'close button', 'save'] as const) {
+  test(`a modal pauses the scene and ${closeMethod} resumes animation`, async ({ page }) => {
+    await page.clock.install();
+    await page.addInitScript(() => {
+      const clear = CanvasRenderingContext2D.prototype.clearRect;
+      CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+        if (this.canvas.id === 'beach-canvas')
+          this.canvas.dataset.draws = String(Number(this.canvas.dataset.draws ?? 0) + 1);
+        return clear.apply(this, args);
+      };
+    });
+    await page.goto('/');
+    const trigger = page.getByRole('button', { name: '修改宠物名字' });
+    await trigger.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    const draws = async () =>
+      Number(await page.locator('#beach-canvas').getAttribute('data-draws'));
+    const initial = await draws();
+    await page.clock.runFor(1000);
+    expect(await draws()).toBe(initial);
+    if (closeMethod === 'Escape') await page.keyboard.press('Escape');
+    else if (closeMethod === 'close button')
+      await page.getByRole('button', { name: '关闭弹窗' }).click();
+    else {
+      await page.getByLabel('小螃蟹的名字').fill('海盐');
+      await page.getByRole('button', { name: '就叫这个名字' }).click();
+    }
+    // Advancing mocked timers does not flush native dialog/observer events.
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(100);
+        return draws();
+      })
+      .toBeGreaterThan(initial);
+    const resumed = await draws();
+    await page.clock.runFor(500);
+    expect(await draws()).toBeGreaterThan(resumed);
   });
-  await page.goto('/');
-  await page.getByRole('button', { name: '修改宠物名字' }).click();
-  const draws = () => page.locator('#beach-canvas').getAttribute('data-draws');
-  const initial = await draws();
-  await page.clock.runFor(1000);
-  expect(await draws()).toBe(initial);
-  await page.keyboard.press('Escape');
-  await page.clock.runFor(500);
-  expect(Number(await draws())).toBeGreaterThan(Number(initial));
-});
+}
 
 test('scrolling the pet out of view stops drawing and returning resumes it', async ({ page }) => {
   await page.addInitScript(() => {

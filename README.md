@@ -4,6 +4,13 @@
 
 桌面端使用 **Tauri 2 + 系统 WebView**，界面使用 **原生 TypeScript + Canvas**。没有 Electron、前端框架、远程字体、账号或后端服务。第一版提供小螃蟹一种宠物，珊瑚、奶油、蓝莓三种配色；其他物种尚未实现。
 
+## 1.0.1 构建与发布修复
+
+- 工作流仅由推送 `v*` 标签触发，检查通过后构建 Windows、Ubuntu、macOS 安装包。
+- 三个平台全部成功后，校验安装包版本、commit、完整性并发布对应 GitHub Release；安装包、统一 SHA-256 和各平台构建信息都附在 Release 中。
+- 修复弹窗关闭与动画恢复的事件时序，并验证 Escape、关闭按钮和保存三种路径。
+- 本地验证：30 项逻辑测试、16 项浏览器测试、15 项构建与发布脚本测试通过；弹窗关闭回归在 CI 模式下额外连续通过 24 次，未启用失败重试。
+
 ## 1.0.0 首个标签版本
 
 应用版本统一为 `1.0.0`，首个标签为 `v1.0.0`。推送标签后，GitHub Actions 会检查并构建 Windows x64、Ubuntu x64 和 macOS Universal 安装包，下载方式见 [构建说明](docs/github-actions.md)。原有宠物存档继续兼容。
@@ -95,7 +102,7 @@ npm run desktop:build
 
 ### GitHub Actions 一键构建三平台
 
-将代码推送到 GitHub 默认分支后，进入 **Actions → Build installers → Run workflow**。检查通过后，会自动构建并上传：
+提交代码后，创建并推送与应用版本一致的标签（当前为 `v1.0.1`），即可触发 **Build installers**。检查通过后，会自动构建并上传：
 
 | 平台    | 安装包               | 架构                             |
 | ------- | -------------------- | -------------------------------- |
@@ -103,7 +110,7 @@ npm run desktop:build
 | Ubuntu  | `.deb` + `.AppImage` | x64，使用 Ubuntu 22.04 构建      |
 | macOS   | `.dmg`               | Universal：Intel + Apple Silicon |
 
-在运行页面的 **Artifacts** 中下载，文件保留 30 天，每个平台附带 SHA-256 校验和。推送到 `main` / `master` 或推送与版本一致的 `v*` 标签也会自动构建。无需额外配置证书即可生成测试包；Windows 开发者签名与 Apple 公证尚未配置。
+三个系统构建成功后，从对应 **GitHub Release → Assets** 下载安装包和统一的 `SHA256SUMS.txt`。运行页面也保留 30 天的 **Artifacts** 备份。仅推送 `v*` 标签会触发构建；普通分支推送和 PR 不触发，也没有手动运行入口。无需额外配置证书即可生成测试包；Windows 开发者签名与 Apple 公证尚未配置。
 
 完整操作、版本更新和故障定位见 [GitHub Actions 构建说明](docs/github-actions.md)。工作流文件为 [build-installers.yml](.github/workflows/build-installers.yml)，复用 [check.yml](.github/workflows/check.yml) 的验证步骤。
 
